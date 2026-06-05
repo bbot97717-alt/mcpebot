@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CraftWorld 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; font-family: 'Courier New', monospace; touch-action: none; }
+  #canvas { display: block; }
+
+  /* HUD */
+  #hud { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+
+  /* Hotbar */
+  #hotbar {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; background: rgba(0,0,0,0.5);
+    border: 2px solid #555; border-radius: 8px; padding: 6px;
+    pointer-events: all;
+  }
+  .hotbar-slot {
+    width: 52px; height: 52px; border: 2px solid #666;
+    border-radius: 6px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; cursor: pointer;
+    background: rgba(20,20,20,0.8); position: relative;
+    transition: all 0.15s; font-size: 9px; color: #ccc; gap: 3px;
+  }
+  .hotbar-slot:hover { border-color: #aaa; background: rgba(60,60,60,0.9); }
+  .hotbar-slot.active { border-color: #fff; background: rgba(80,80,80,0.9); box-shadow: 0 0 8px rgba(255,255,255,0.4); }
+  .block-icon { width: 32px; height: 32px; border-radius: 3px; }
+
+  /* Stats HUD */
+  #stats-hud {
+    position: fixed; top: 10px; right: 10px;
+    background: rgba(0,0,0,0.6); border: 1px solid #444;
+    border-radius: 8px; padding: 10px 14px; color: #fff;
+    font-size: 13px; line-height: 1.7; pointer-events: none;
+  }
+  .stat-row { display: flex; align-items: center; gap: 8px; }
+  .stat-icon { font-size: 16px; }
+  .heart { color: #e53; }
+  .food { color: #b85; }
+
+  /* Crosshair */
+  #crosshair {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none; opacity: 0.85;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: rgba(255,255,255,0.9);
+    box-shadow: 0 0 3px rgba(0,0,0,0.8);
+  }
+  #crosshair::before { width: 20px; height: 2px; top: -1px; left: -10px; }
+  #crosshair::after { width: 2px; height: 20px; top: -10px; left: -1px; }
+
+  /* Mobile Controls */
+  #mobile-controls {
+    position: fixed; bottom: 0; left: 0; width: 100%;
+    height: 220px; pointer-events: none; z-index: 20;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 0 20px 20px;
+  }
+
+  /* Joystick */
+  #joystick-zone {
+    width: 140px; height: 140px; position: relative; pointer-events: all;
+  }
+  #joystick-base {
+    width: 130px; height: 130px; border-radius: 50%;
+    background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.25);
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    backdrop-filter: blur(4px);
+  }
+  #joystick-thumb {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: rgba(255,255,255,0.35); border: 2px solid rgba(255,255,255,0.6);
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    box-shadow: 0 0 12px rgba(255,255,255,0.2); transition: background 0.1s;
+  }
+
+  /* Action Buttons */
+  #action-buttons {
+    display: flex; flex-direction: column; align-items: flex-end; gap: 12px;
+    pointer-events: all;
+  }
+  #action-row1 { display: flex; gap: 12px; }
+  #action-row2 { display: flex; gap: 12px; align-items: center; }
+
+  .btn {
+    border-radius: 50%; border: 2px solid rgba(255,255,255,0.4);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: bold; color: #fff; cursor: pointer;
+    user-select: none; backdrop-filter: blur(4px); transition: all 0.1s;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.8); letter-spacing: 0.3px;
+  }
+  .btn:active { transform: scale(0.92); filter: brightness(1.3); }
+  #btn-jump { width: 64px; height: 64px; background: rgba(80,180,80,0.45); border-color: rgba(120,230,120,0.5); font-size: 18px; }
+  #btn-place { width: 56px; height: 56px; background: rgba(80,120,220,0.45); border-color: rgba(120,160,255,0.5); font-size: 15px; }
+  #btn-break { width: 56px; height: 56px; background: rgba(200,80,80,0.45); border-color: rgba(255,120,120,0.5); font-size: 15px; }
+  #btn-spawn-sheep { width: 52px; height: 52px; background: rgba(200,180,120,0.45); border-color: rgba(240,220,160,0.5); font-size: 15px; }
+  #btn-spawn-fruit { width: 52px; height: 52px; background: rgba(220,80,140,0.45); border-color: rgba(255,140,180,0.5); font-size: 16px; }
+
+  /* Camera control area */
+  #cam-zone {
+    position: fixed; top: 0; left: 0; width: 100%; height: calc(100% - 220px);
+    z-index: 15; pointer-events: all;
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.75); color: #fff; padding: 8px 20px;
+    border-radius: 20px; font-size: 13px; opacity: 0; transition: opacity 0.3s;
+    pointer-events: none; border: 1px solid rgba(255,255,255,0.15); z-index: 50;
+  }
+
+  /* Day/Night overlay */
+  #sky-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 5; transition: background 3s;
+  }
+
+  /* Desktop keyboard hint */
+  #kb-hint {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,0.4); font-size: 11px; pointer-events: none;
+    letter-spacing: 1px; z-index: 30;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="sky-overlay"></div>
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="hotbar"></div>
+  <div id="stats-hud">
+    <div class="stat-row"><span class="stat-icon heart">❤</span><span id="health-val">10/10</span></div>
+    <div class="stat-row"><span class="stat-icon food">🍖</span><span id="food-val">10/10</span></div>
+    <div class="stat-row"><span style="font-size:13px">🧱</span><span id="block-count">∞</span></div>
+  </div>
+  <div id="toast"></div>
+</div>
+
+<!-- Camera rotation zone -->
+<div id="cam-zone"></div>
+
+<!-- Mobile Controls -->
+<div id="mobile-controls">
+  <div id="joystick-zone">
+    <div id="joystick-base"></div>
+    <div id="joystick-thumb"></div>
+  </div>
+  <div id="action-buttons">
+    <div id="action-row1">
+      <div class="btn" id="btn-spawn-sheep">🐑</div>
+      <div class="btn" id="btn-spawn-fruit">🍎</div>
+      <div class="btn" id="btn-place">🔧</div>
+      <div class="btn" id="btn-break">⛏</div>
+    </div>
+    <div id="action-row2">
+      <div class="btn" id="btn-jump">⬆</div>
+    </div>
+  </div>
+</div>
+
+<div id="kb-hint">WASD · SPACE · Click to look · Q/E: prev/next block</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ─────────────────────────────────────────────
+//  CONSTANTS & CONFIG
+// ─────────────────────────────────────────────
+const CHUNK_SIZE   = 16;
+const CHUNK_HEIGHT = 64;
+const RENDER_DIST  = 4;  // chunks in each direction
+const BLOCK_SIZE   = 1;
+const GRAVITY      = -22;
+const JUMP_VEL     = 9;
+const MOVE_SPEED   = 5;
+
+// Block types
+const BLOCKS = {
+  AIR:   0,
+  GRASS: 1,
+  DIRT:  2,
+  STONE: 3,
+  SAND:  4,
+  WOOD:  5,
+  LEAF:  6,
+  WATER: 7,
+  SNOW:  8,
+  BEDROCK: 9,
+};
+
+const BLOCK_COLORS = {
+  [BLOCKS.GRASS]:   { top: 0x5a9e32, side: 0x8B6040, bot: 0x7a5028 },
+  [BLOCKS.DIRT]:    { top: 0x8B6040, side: 0x8B6040, bot: 0x8B6040 },
+  [BLOCKS.STONE]:   { top: 0x888888, side: 0x888888, bot: 0x888888 },
+  [BLOCKS.SAND]:    { top: 0xd4c27a, side: 0xd4c27a, bot: 0xd4c27a },
+  [BLOCKS.WOOD]:    { top: 0xc8a060, side: 0x8B5e2e, bot: 0xc8a060 },
+  [BLOCKS.LEAF]:    { top: 0x2d8a28, side: 0x2d8a28, bot: 0x2d8a28 },
+  [BLOCKS.WATER]:   { top: 0x1a6fcc, side: 0x1a6fcc, bot: 0x1a6fcc },
+  [BLOCKS.SNOW]:    { top: 0xf0f4ff, side: 0xd8dfe8, bot: 0xd8dfe8 },
+  [BLOCKS.BEDROCK]: { top: 0x333333, side: 0x333333, bot: 0x333333 },
+};
+
+const HOTBAR_BLOCKS = [
+  { id: BLOCKS.GRASS,   label: 'Grass',   emoji: '🟩' },
+  { id: BLOCKS.DIRT,    label: 'Dirt',    emoji: '🟫' },
+  { id: BLOCKS.STONE,   label: 'Stone',   emoji: '⬜' },
+  { id: BLOCKS.SAND,    label: 'Sand',    emoji: '🟨' },
+  { id: BLOCKS.WOOD,    label: 'Wood',    emoji: '🪵' },
+  { id: BLOCKS.LEAF,    label: 'Leaf',    emoji: '🍃' },
+  { id: BLOCKS.SNOW,    label: 'Snow',    emoji: '❄️' },
+  { id: BLOCKS.WATER,   label: 'Water',   emoji: '💧' },
+];
+
+// ─────────────────────────────────────────────
+//  SCENE SETUP
+// ─────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+scene.fog = new THREE.Fog(0x87CEEB, 30, 80);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
+
+// Lighting
+const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.2);
+sunLight.position.set(50, 80, 30);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.far = 150;
+sunLight.shadow.camera.left = -60;
+sunLight.shadow.camera.right = 60;
+sunLight.shadow.camera.top = 60;
+sunLight.shadow.camera.bottom = -60;
+scene.add(sunLight);
+scene.add(new THREE.AmbientLight(0x99ccff, 0.6));
+
+// ─────────────────────────────────────────────
+//  MATERIAL CACHE
+// ─────────────────────────────────────────────
+const matCache = {};
+function getBlockMat(color, transparent = false) {
+  const key = color + (transparent ? 't' : '');
+  if (!matCache[key]) {
+    matCache[key] = new THREE.MeshLambertMaterial({
+      color,
+      transparent,
+      opacity: transparent ? 0.65 : 1,
+      side: THREE.FrontSide,
+    });
+  }
+  return matCache[key];
+}
+
+function getBlockMaterials(blockId) {
+  const c = BLOCK_COLORS[blockId];
+  if (!c) return null;
+  const isWater = blockId === BLOCKS.WATER;
+  return [
+    getBlockMat(c.side, isWater), getBlockMat(c.side, isWater),
+    getBlockMat(c.top,  isWater), getBlockMat(c.bot,  isWater),
+    getBlockMat(c.side, isWater), getBlockMat(c.side, isWater),
+  ];
+}
+
+// ─────────────────────────────────────────────
+//  WORLD DATA
+// ─────────────────────────────────────────────
+const worldData = new Map();
+const chunkMeshes = new Map();
+const dirtyChunks = new Set();
+
+function chunkKey(cx, cz) { return `${cx},${cz}`; }
+
+function getBlock(x, y, z) {
+  if (y < 0) return BLOCKS.BEDROCK;
+  if (y >= CHUNK_HEIGHT) return BLOCKS.AIR;
+  const cx = Math.floor(x / CHUNK_SIZE);
+  const cz = Math.floor(z / CHUNK_SIZE);
+  const chunk = worldData.get(chunkKey(cx, cz));
+  if (!chunk) return BLOCKS.AIR;
+  const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+  const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+  return chunk[lx * CHUNK_HEIGHT * CHUNK_SIZE + y * CHUNK_SIZE + lz] || BLOCKS.AIR;
+}
+
+function setBlock(x, y, z, id) {
+  if (y < 0 || y >= CHUNK_HEIGHT) return;
+  const cx = Math.floor(x / CHUNK_SIZE);
+  const cz = Math.floor(z / CHUNK_SIZE);
+  const key = chunkKey(cx, cz);
+  if (!worldData.has(key)) generateChunk(cx, cz);
+  const chunk = worldData.get(key);
+  const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+  const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+  chunk[lx * CHUNK_HEIGHT * CHUNK_SIZE + y * CHUNK_SIZE + lz] = id;
+  dirtyChunks.add(key);
+  // Mark neighbors dirty
+  if (lx === 0) dirtyChunks.add(chunkKey(cx-1, cz));
+  if (lx === CHUNK_SIZE-1) dirtyChunks.add(chunkKey(cx+1, cz));
+  if (lz === 0) dirtyChunks.add(chunkKey(cx, cz-1));
+  if (lz === CHUNK_SIZE-1) dirtyChunks.add(chunkKey(cx, cz+1));
+}
+
+// Simplex-like noise
+function hash(x, y) {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
+  return (h & 0xffff) / 0xffff;
+}
+function smoothNoise(x, z, scale) {
+  const sx = x / scale, sz = z / scale;
+  const ix = Math.floor(sx), iz = Math.floor(sz);
+  const fx = sx - ix, fz = sz - iz;
+  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+  const a = hash(ix, iz), b = hash(ix+1, iz);
+  const c = hash(ix, iz+1), d = hash(ix+1, iz+1);
+  return a + (b-a)*ux + (c-a)*uz + (d+a-b-c)*ux*uz;
+}
+function fbm(x, z) {
+  return smoothNoise(x,z,32)*0.5 + smoothNoise(x,z,16)*0.3 + smoothNoise(x,z,8)*0.2;
+}
+
+function generateChunk(cx, cz) {
+  const key = chunkKey(cx, cz);
+  if (worldData.has(key)) return;
+  const data = new Uint8Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
+
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wx = cx * CHUNK_SIZE + lx;
+      const wz = cz * CHUNK_SIZE + lz;
+      const n = fbm(wx, wz);
+      const surfaceY = Math.floor(n * 22 + 8);
+      const seaLevel = 12;
+
+      for (let y = 0; y < CHUNK_HEIGHT; y++) {
+        const idx = lx * CHUNK_HEIGHT * CHUNK_SIZE + y * CHUNK_SIZE + lz;
+        if (y === 0) { data[idx] = BLOCKS.BEDROCK; continue; }
+        if (y < surfaceY - 4) { data[idx] = BLOCKS.STONE; }
+        else if (y < surfaceY) { data[idx] = BLOCKS.DIRT; }
+        else if (y === surfaceY) {
+          if (surfaceY < seaLevel + 2) data[idx] = BLOCKS.SAND;
+          else if (surfaceY > 28) data[idx] = BLOCKS.SNOW;
+          else data[idx] = BLOCKS.GRASS;
+        } else if (y <= seaLevel && surfaceY < seaLevel) {
+          data[idx] = BLOCKS.WATER;
+        }
+      }
+
+      // Trees
+      if (surfaceY > seaLevel + 1 && surfaceY < 28) {
+        const tr = hash(wx * 7 + 3, wz * 11 + 5);
+        if (tr > 0.93) {
+          const ty = surfaceY + 1;
+          for (let h = ty; h < ty + 5; h++) {
+            if (h < CHUNK_HEIGHT) data[lx * CHUNK_HEIGHT * CHUNK_SIZE + h * CHUNK_SIZE + lz] = BLOCKS.WOOD;
+          }
+          for (let dx = -2; dx <= 2; dx++) {
+            for (let dz = -2; dz <= 2; dz++) {
+              for (let dy = 0; dy <= 2; dy++) {
+                const ly = ty + 3 + dy;
+                const llx = lx + dx; const llz = lz + dz;
+                if (ly >= CHUNK_HEIGHT) continue;
+                if (llx < 0 || llx >= CHUNK_SIZE || llz < 0 || llz >= CHUNK_SIZE) continue;
+                if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy-1) <= 3) {
+                  const li = llx * CHUNK_HEIGHT * CHUNK_SIZE + ly * CHUNK_SIZE + llz;
+                  if (!data[li]) data[li] = BLOCKS.LEAF;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  worldData.set(key, data);
+}
+
+// ─────────────────────────────────────────────
+//  MESH BUILDING (greedy-lite)
+// ─────────────────────────────────────────────
+const FACES = [
+  { dir: [1,0,0],  verts: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]], matIdx: 0 },
+  { dir: [-1,0,0], verts: [[0,0,1],[0,1,1],[0,1,0],[0,0,0]], matIdx: 1 },
+  { dir: [0,1,0],  verts: [[0,1,0],[0,1,1],[1,1,1],[1,1,0]], matIdx: 2 },
+  { dir: [0,-1,0], verts: [[0,0,1],[0,0,0],[1,0,0],[1,0,1]], matIdx: 3 },
+  { dir: [0,0,1],  verts: [[1,0,1],[1,1,1],[0,1,1],[0,0,1]], matIdx: 4 },
+  { dir: [0,0,-1], verts: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]], matIdx: 5 },
+];
+
+function buildChunkMesh(cx, cz) {
+  const key = chunkKey(cx, cz);
+  if (!worldData.has(key)) return;
+
+  // Remove old mesh
+  if (chunkMeshes.has(key)) {
+    const old = chunkMeshes.get(key);
+    old.forEach(m => { scene.remove(m); m.geometry.dispose(); });
+    chunkMeshes.delete(key);
+  }
+
+  // Group faces by blockId
+  const facesByBlock = new Map();
+
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    for (let y = 0; y < CHUNK_HEIGHT; y++) {
+      for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+        const wx = cx * CHUNK_SIZE + lx;
+        const wz = cz * CHUNK_SIZE + lz;
+        const b = getBlock(wx, y, wz);
+        if (b === BLOCKS.AIR) continue;
+
+        for (const face of FACES) {
+          const nx = wx + face.dir[0];
+          const ny = y + face.dir[1];
+          const nz = wz + face.dir[2];
+          const nb = getBlock(nx, ny, nz);
+          if (nb !== BLOCKS.AIR && nb !== BLOCKS.WATER && !(b === BLOCKS.WATER)) continue;
+          if (b === BLOCKS.WATER && nb === BLOCKS.WATER) continue;
+
+          if (!facesByBlock.has(b)) facesByBlock.set(b, []);
+          facesByBlock.get(b).push({ lx, y, lz, faceIdx: FACES.indexOf(face) });
+        }
+      }
+    }
+  }
+
+  const meshes = [];
+  for (const [blockId, facelist] of facesByBlock) {
+    const mats = getBlockMaterials(blockId);
+    if (!mats) continue;
+
+    const positions = [], normals = [], indices = [];
+    let vi = 0;
+    for (const { lx, y, lz, faceIdx } of facelist) {
+      const face = FACES[faceIdx];
+      const wx = cx * CHUNK_SIZE + lx;
+      const wz = cz * CHUNK_SIZE + lz;
+      for (const v of face.verts) {
+        positions.push(wx + v[0], y + v[1], wz + v[2]);
+        normals.push(...face.dir);
+      }
+      indices.push(vi, vi+1, vi+2, vi, vi+2, vi+3);
+      vi += 4;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal',   new THREE.Float32BufferAttribute(normals, 3));
+    geo.setIndex(indices);
+
+    // Use top material color for simplicity
+    const c = BLOCK_COLORS[blockId];
+    const isWater = blockId === BLOCKS.WATER;
+    const mat = getBlockMat(c.top, isWater);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = !isWater;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    meshes.push(mesh);
+  }
+
+  chunkMeshes.set(key, meshes);
+}
+
+// ─────────────────────────────────────────────
+//  PLAYER
+// ─────────────────────────────────────────────
+const player = {
+  pos: new THREE.Vector3(8, 30, 8),
+  vel: new THREE.Vector3(0, 0, 0),
+  yaw: 0, pitch: 0,
+  onGround: false,
+  health: 10, maxHealth: 10,
+  food: 10, maxFood: 10,
+  selectedBlock: 0,
+};
+
+// Third-person camera offset
+const CAM_OFFSET = new THREE.Vector3(0, 2.5, 5);
+
+// Player model (simple humanoid)
+const playerGroup = new THREE.Group();
+const playerBodyMat = new THREE.MeshLambertMaterial({ color: 0x3a7fd5 });
+const playerHeadMat = new THREE.MeshLambertMaterial({ color: 0xf0c090 });
+const playerLegMat  = new THREE.MeshLambertMaterial({ color: 0x2244aa });
+const playerArmMat  = new THREE.MeshLambertMaterial({ color: 0x3a7fd5 });
+
+function makePart(w, h, d, mat) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  return new THREE.Mesh(g, mat);
+}
+const pBody = makePart(0.6, 0.8, 0.3, playerBodyMat); pBody.position.y = 0.8;
+const pHead = makePart(0.6, 0.6, 0.6, playerHeadMat); pHead.position.y = 1.5;
+const pLegL = makePart(0.28, 0.8, 0.28, playerLegMat); pLegL.position.set(-0.16, 0, 0);
+const pLegR = makePart(0.28, 0.8, 0.28, playerLegMat); pLegR.position.set(0.16, 0, 0);
+const pArmL = makePart(0.24, 0.7, 0.24, playerArmMat); pArmL.position.set(-0.44, 0.85, 0);
+const pArmR = makePart(0.24, 0.7, 0.24, playerArmMat); pArmR.position.set(0.44, 0.85, 0);
+playerGroup.add(pBody, pHead, pLegL, pLegR, pArmL, pArmR);
+scene.add(playerGroup);
+
+// ─────────────────────────────────────────────
+//  SHEEP & FRUITS
+// ─────────────────────────────────────────────
+const entities = [];
+
+const sheepBodyMat = new THREE.MeshLambertMaterial({ color: 0xeeeeee });
+const sheepLegMat  = new THREE.MeshLambertMaterial({ color: 0xccbbaa });
+const sheepHeadMat = new THREE.MeshLambertMaterial({ color: 0xdddddd });
+
+function spawnSheep(x, y, z) {
+  const g = new THREE.Group();
+  const body = makePart(0.9, 0.7, 1.2, sheepBodyMat); body.position.y = 0.65;
+  const head = makePart(0.45, 0.45, 0.5, sheepHeadMat); head.position.set(0, 0.95, 0.55);
+  const ll = makePart(0.2, 0.5, 0.2, sheepLegMat); ll.position.set(-0.28, 0.15, 0.35);
+  const lr = makePart(0.2, 0.5, 0.2, sheepLegMat); lr.position.set(0.28, 0.15, 0.35);
+  const bl = makePart(0.2, 0.5, 0.2, sheepLegMat); bl.position.set(-0.28, 0.15, -0.35);
+  const br = makePart(0.2, 0.5, 0.2, sheepLegMat); br.position.set(0.28, 0.15, -0.35);
+  g.add(body, head, ll, lr, bl, br);
+  g.position.set(x, y, z);
+  scene.add(g);
+  entities.push({
+    type: 'sheep', mesh: g,
+    pos: new THREE.Vector3(x, y, z),
+    vel: new THREE.Vector3(0, 0, 0),
+    dir: Math.random() * Math.PI * 2,
+    timer: Math.random() * 3,
+    onGround: false,
+  });
+  showToast('🐑 Sheep spawned!');
+}
+
+const fruitColors = [0xff3333, 0xff9900, 0xffee00, 0x44cc44, 0xcc44cc];
+const fruitNames  = ['Apple','Orange','Lemon','Melon','Berry'];
+function spawnFruit(x, y, z) {
+  const cidx = Math.floor(Math.random() * fruitColors.length);
+  const mat = new THREE.MeshLambertMaterial({ color: fruitColors[cidx] });
+  const geo = new THREE.SphereGeometry(0.28, 6, 6);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y + 0.5, z);
+  const stemGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.2, 4);
+  const stemMat = new THREE.MeshLambertMaterial({ color: 0x4a7c3f });
+  const stem = new THREE.Mesh(stemGeo, stemMat);
+  stem.position.y = 0.3;
+  mesh.add(stem);
+  scene.add(mesh);
+  entities.push({
+    type: 'fruit', mesh,
+    pos: new THREE.Vector3(x, y + 0.5, z),
+    vel: new THREE.Vector3(0, 0, 0),
+    onGround: false,
+    name: fruitNames[cidx],
+    collected: false,
+  });
+  showToast(`🍎 ${fruitNames[cidx]} spawned!`);
+}
+
+// ─────────────────────────────────────────────
+//  CONTROLS
+// ─────────────────────────────────────────────
+const keys = {};
+document.addEventListener('keydown', e => { keys[e.code] = true; handleKeyDown(e); });
+document.addEventListener('keyup',   e => { keys[e.code] = false; });
+
+function handleKeyDown(e) {
+  if (e.code === 'Space') { if (player.onGround) player.vel.y = JUMP_VEL; }
+  if (e.code === 'KeyQ') { player.selectedBlock = (player.selectedBlock - 1 + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length; updateHotbar(); }
+  if (e.code === 'KeyE') { player.selectedBlock = (player.selectedBlock + 1) % HOTBAR_BLOCKS.length; updateHotbar(); }
+  if (e.code === 'Digit1' || e.code === 'Numpad1') selectBlock(0);
+  if (e.code === 'Digit2' || e.code === 'Numpad2') selectBlock(1);
+  if (e.code === 'Digit3' || e.code === 'Numpad3') selectBlock(2);
+  if (e.code === 'Digit4' || e.code === 'Numpad4') selectBlock(3);
+  if (e.code === 'Digit5' || e.code === 'Numpad5') selectBlock(4);
+  if (e.code === 'Digit6' || e.code === 'Numpad6') selectBlock(5);
+  if (e.code === 'Digit7' || e.code === 'Numpad7') selectBlock(6);
+  if (e.code === 'Digit8' || e.code === 'Numpad8') selectBlock(7);
+}
+function selectBlock(i) { player.selectedBlock = i; updateHotbar(); }
+
+// Mouse look (desktop)
+let isPointerLocked = false;
+document.addEventListener('click', () => { if (!isMobile()) canvas.requestPointerLock(); });
+document.addEventListener('pointerlockchange', () => { isPointerLocked = !!document.pointerLockElement; });
+document.addEventListener('mousemove', e => {
+  if (!isPointerLocked) return;
+  player.yaw   -= e.movementX * 0.002;
+  player.pitch -= e.movementY * 0.002;
+  player.pitch  = Math.max(-Math.PI/3, Math.min(Math.PI/3, player.pitch));
+});
+document.addEventListener('mousedown', e => {
+  if (!isPointerLocked) return;
+  if (e.button === 0) breakBlock();
+  if (e.button === 2) placeBlock();
+});
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// ─────────────────────────────────────────────
+//  MOBILE JOYSTICK
+// ─────────────────────────────────────────────
+function isMobile() { return window.innerWidth < 1024 || 'ontouchstart' in window; }
+
+const joystickZone  = document.getElementById('joystick-zone');
+const joystickThumb = document.getElementById('joystick-thumb');
+const joystick = { x: 0, y: 0, active: false, id: -1 };
+
+joystickZone.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  joystick.id = t.identifier;
+  joystick.active = true;
+  joystick.startX = t.clientX; joystick.startY = t.clientY;
+  joystick.x = 0; joystick.y = 0;
+}, { passive: false });
+
+joystickZone.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier !== joystick.id) continue;
+    const dx = t.clientX - joystick.startX;
+    const dy = t.clientY - joystick.startY;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const maxR = 48;
+    const clamp = Math.min(dist, maxR);
+    const angle = Math.atan2(dy, dx);
+    joystick.x = Math.cos(angle) * clamp / maxR;
+    joystick.y = Math.sin(angle) * clamp / maxR;
+    joystickThumb.style.transform = `translate(calc(-50% + ${Math.cos(angle)*clamp}px), calc(-50% + ${Math.sin(angle)*clamp}px))`;
+  }
+}, { passive: false });
+
+joystickZone.addEventListener('touchend', e => {
+  e.preventDefault();
+  joystick.x = 0; joystick.y = 0; joystick.active = false;
+  joystickThumb.style.transform = 'translate(-50%, -50%)';
+}, { passive: false });
+
+// Camera touch (top area)
+const camZone = document.getElementById('cam-zone');
+const camTouch = { active: false, id: -1, lx: 0, ly: 0 };
+
+camZone.addEventListener('touchstart', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (!camTouch.active) {
+      camTouch.active = true; camTouch.id = t.identifier;
+      camTouch.lx = t.clientX; camTouch.ly = t.clientY;
+    }
+  }
+}, { passive: false });
+
+camZone.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier !== camTouch.id) continue;
+    const dx = t.clientX - camTouch.lx;
+    const dy = t.clientY - camTouch.ly;
+    player.yaw   -= dx * 0.004;
+    player.pitch -= dy * 0.004;
+    player.pitch  = Math.max(-Math.PI/3, Math.min(Math.PI/3, player.pitch));
+    camTouch.lx = t.clientX; camTouch.ly = t.clientY;
+  }
+}, { passive: false });
+
+camZone.addEventListener('touchend', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === camTouch.id) { camTouch.active = false; camTouch.id = -1; }
+  }
+}, { passive: false });
+
+// Action buttons
+document.getElementById('btn-jump').addEventListener('touchstart', e => { e.preventDefault(); if (player.onGround) player.vel.y = JUMP_VEL; }, { passive: false });
+document.getElementById('btn-place').addEventListener('touchstart', e => { e.preventDefault(); placeBlock(); }, { passive: false });
+document.getElementById('btn-break').addEventListener('touchstart', e => { e.preventDefault(); breakBlock(); }, { passive: false });
+document.getElementById('btn-spawn-sheep').addEventListener('touchstart', e => { e.preventDefault(); spawnEntityAtPlayer('sheep'); }, { passive: false });
+document.getElementById('btn-spawn-fruit').addEventListener('touchstart', e => { e.preventDefault(); spawnEntityAtPlayer('fruit'); }, { passive: false });
+
+// Desktop key spawn
+document.addEventListener('keydown', e => {
+  if (e.code === 'KeyN') spawnEntityAtPlayer('sheep');
+  if (e.code === 'KeyM') spawnEntityAtPlayer('fruit');
+  if (e.code === 'KeyF') placeBlock();
+  if (e.code === 'KeyG') breakBlock();
+});
+
+function spawnEntityAtPlayer(type) {
+  const x = player.pos.x + Math.cos(player.yaw) * 2;
+  const z = player.pos.z + Math.sin(player.yaw) * 2;
+  const y = Math.floor(player.pos.y) + 1;
+  if (type === 'sheep') spawnSheep(x, y, z);
+  else spawnFruit(x, y, z);
+}
+
+// ─────────────────────────────────────────────
+//  RAYCASTING (block interaction)
+// ─────────────────────────────────────────────
+const raycaster = new THREE.Raycaster();
+
+function getLookDir() {
+  const dir = new THREE.Vector3();
+  const euler = new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ');
+  dir.set(0, 0, -1).applyEuler(euler);
+  return dir;
+}
+
+function raycastBlock(maxDist = 5) {
+  const origin = player.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+  const dir = getLookDir();
+  let prevX = null, prevY = null, prevZ = null;
+
+  for (let d = 0.05; d <= maxDist; d += 0.05) {
+    const x = Math.floor(origin.x + dir.x * d);
+    const y = Math.floor(origin.y + dir.y * d);
+    const z = Math.floor(origin.z + dir.z * d);
+    if (x === prevX && y === prevY && z === prevZ) continue;
+    prevX = x; prevY = y; prevZ = z;
+    const b = getBlock(x, y, z);
+    if (b !== BLOCKS.AIR && b !== BLOCKS.WATER) {
+      return { hit: true, x, y, z, prevX: Math.floor(origin.x + dir.x * (d - 0.1)), prevY: Math.floor(origin.y + dir.y * (d - 0.1)), prevZ: Math.floor(origin.z + dir.z * (d - 0.1)) };
+    }
+  }
+  return { hit: false };
+}
+
+function breakBlock() {
+  const r = raycastBlock();
+  if (r.hit) { setBlock(r.x, r.y, r.z, BLOCKS.AIR); showToast('⛏ Block broken'); }
+}
+
+function placeBlock() {
+  const r = raycastBlock();
+  if (r.hit) {
+    const bx = r.prevX, by = r.prevY, bz = r.prevZ;
+    // Don't place inside player
+    const px = Math.floor(player.pos.x), pz = Math.floor(player.pos.z);
+    const py0 = Math.floor(player.pos.y), py1 = Math.floor(player.pos.y + 1.8);
+    if (bx === px && bz === pz && by >= py0 && by <= py1) return;
+    const blockId = HOTBAR_BLOCKS[player.selectedBlock].id;
+    setBlock(bx, by, bz, blockId);
+    showToast(`🔧 Placed ${HOTBAR_BLOCKS[player.selectedBlock].label}`);
+  }
+}
+
+// ─────────────────────────────────────────────
+//  COLLISION HELPERS
+// ─────────────────────────────────────────────
+function collidesAt(x, y, z) {
+  const hw = 0.3;
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      const bx = Math.floor(x + dx * hw);
+      const bz = Math.floor(z + dz * hw);
+      for (let by = Math.floor(y); by <= Math.floor(y + 1.7); by++) {
+        const b = getBlock(bx, by, bz);
+        if (b !== BLOCKS.AIR && b !== BLOCKS.WATER) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function moveAndCollide(pos, vel, dt) {
+  const speed = MOVE_SPEED;
+
+  // X
+  pos.x += vel.x * dt;
+  if (collidesAt(pos.x, pos.y, pos.z)) { pos.x -= vel.x * dt; vel.x = 0; }
+  // Z
+  pos.z += vel.z * dt;
+  if (collidesAt(pos.x, pos.y, pos.z)) { pos.z -= vel.z * dt; vel.z = 0; }
+  // Y
+  pos.y += vel.y * dt;
+  if (vel.y < 0 && collidesAt(pos.x, pos.y, pos.z)) {
+    pos.y -= vel.y * dt;
+    vel.y = 0;
+    return true; // onGround
+  }
+  if (vel.y > 0 && collidesAt(pos.x, pos.y, pos.z)) {
+    pos.y -= vel.y * dt;
+    vel.y = 0;
+  }
+  return false;
+}
+
+// ─────────────────────────────────────────────
+//  CHUNK MANAGEMENT
+// ─────────────────────────────────────────────
+let lastCX = null, lastCZ = null;
+
+function updateChunks() {
+  const cx = Math.floor(player.pos.x / CHUNK_SIZE);
+  const cz = Math.floor(player.pos.z / CHUNK_SIZE);
+  if (cx === lastCX && cz === lastCZ && dirtyChunks.size === 0) return;
+  lastCX = cx; lastCZ = cz;
+
+  const yaw = player.yaw;
+  const fwdX = Math.sin(-yaw);
+  const fwdZ = Math.cos(-yaw);
+
+  // Generate & build visible chunks
+  for (let dx = -RENDER_DIST; dx <= RENDER_DIST; dx++) {
+    for (let dz = -RENDER_DIST; dz <= RENDER_DIST; dz++) {
+      // View culling: bias toward forward direction
+      const dot = dx * fwdX + dz * fwdZ;
+      const dist = Math.sqrt(dx*dx + dz*dz);
+      if (dist > RENDER_DIST) continue;
+      if (dist > 1.5 && dot < -1.5) continue;  // behind player
+
+      const tcx = cx + dx, tcz = cz + dz;
+      const key = chunkKey(tcx, tcz);
+      if (!worldData.has(key)) {
+        generateChunk(tcx, tcz);
+        dirtyChunks.add(key);
+        // Also mark neighbors for re-mesh
+        dirtyChunks.add(chunkKey(tcx-1, tcz));
+        dirtyChunks.add(chunkKey(tcx+1, tcz));
+        dirtyChunks.add(chunkKey(tcx, tcz-1));
+        dirtyChunks.add(chunkKey(tcx, tcz+1));
+      }
+    }
+  }
+
+  // Rebuild dirty chunks (limit per frame)
+  let rebuilt = 0;
+  for (const key of [...dirtyChunks]) {
+    if (rebuilt >= 2) break;
+    if (worldData.has(key)) {
+      const [dcx, dcz] = key.split(',').map(Number);
+      buildChunkMesh(dcx, dcz);
+      dirtyChunks.delete(key);
+      rebuilt++;
+    } else {
+      dirtyChunks.delete(key);
+    }
+  }
+
+  // Remove far chunks
+  for (const [key] of chunkMeshes) {
+    const [mcx, mcz] = key.split(',').map(Number);
+    if (Math.abs(mcx - cx) > RENDER_DIST + 1 || Math.abs(mcz - cz) > RENDER_DIST + 1) {
+      const ms = chunkMeshes.get(key);
+      ms.forEach(m => { scene.remove(m); m.geometry.dispose(); });
+      chunkMeshes.delete(key);
+    }
+  }
+}
+
+// ─────────────────────────────────────────────
+//  DAY/NIGHT CYCLE
+// ─────────────────────────────────────────────
+let dayTime = 0.3; // 0=midnight, 0.5=noon
+const DAY_SPEED = 0.0001;
+const skyOverlay = document.getElementById('sky-overlay');
+
+function updateDayNight(dt) {
+  dayTime = (dayTime + DAY_SPEED) % 1;
+  const t = Math.sin(dayTime * Math.PI * 2);
+  const brightness = Math.max(0, t);
+
+  const skyR = Math.floor(50 + brightness * 87);
+  const skyG = Math.floor(80 + brightness * 126);
+  const skyB = Math.floor(120 + brightness * 85);
+
+  renderer.setClearColor(new THREE.Color(skyR/255, skyG/255, skyB/255));
+  scene.fog.color.setRGB(skyR/255, skyG/255, skyB/255);
+  scene.background = new THREE.Color(skyR/255, skyG/255, skyB/255);
+
+  sunLight.intensity = brightness * 1.2;
+  sunLight.position.set(Math.cos(dayTime * Math.PI * 2) * 80, Math.sin(dayTime * Math.PI * 2) * 80, 30);
+
+  // Night overlay
+  const nightAlpha = Math.max(0, -t * 0.6);
+  skyOverlay.style.background = `rgba(0,0,30,${nightAlpha})`;
+}
+
+// ─────────────────────────────────────────────
+//  ENTITY UPDATE
+// ─────────────────────────────────────────────
+function updateEntities(dt) {
+  for (const ent of entities) {
+    if (ent.type === 'fruit') {
+      // Spin and bob
+      ent.mesh.rotation.y += dt * 1.5;
+      ent.mesh.position.y = ent.pos.y + Math.sin(Date.now() * 0.002) * 0.1;
+      // Check player collection
+      const d = player.pos.distanceTo(ent.pos);
+      if (d < 1.5 && !ent.collected) {
+        ent.collected = true;
+        player.food = Math.min(player.maxFood, player.food + 2);
+        updateStats();
+        showToast(`🍎 Ate ${ent.name}! Food +2`);
+        scene.remove(ent.mesh);
+        ent.mesh.geometry && ent.mesh.geometry.dispose();
+        entities.splice(entities.indexOf(ent), 1);
+      }
+      continue;
+    }
+
+    if (ent.type === 'sheep') {
+      // Wander AI
+      ent.timer -= dt;
+      if (ent.timer <= 0) {
+        ent.timer = 2 + Math.random() * 4;
+        ent.dir = ent.dir + (Math.random() - 0.5) * Math.PI;
+        ent.walking = Math.random() > 0.4;
+      }
+
+      if (ent.walking) {
+        const spd = 1.2;
+        ent.vel.x = Math.sin(ent.dir) * spd;
+        ent.vel.z = Math.cos(ent.dir) * spd;
+        ent.mesh.rotation.y = ent.dir;
+      } else {
+        ent.vel.x *= 0.8;
+        ent.vel.z *= 0.8;
+      }
+
+      ent.vel.y += GRAVITY * dt;
+      ent.onGround = moveAndCollide(ent.pos, ent.vel, dt);
+      if (ent.onGround) { ent.vel.y = 0; ent.vel.x *= 0.85; ent.vel.z *= 0.85; }
+      ent.mesh.position.copy(ent.pos);
+    }
+  }
+}
+
+// ─────────────────────────────────────────────
+//  HOTBAR UI
+// ─────────────────────────────────────────────
+function buildHotbar() {
+  const hb = document.getElementById('hotbar');
+  hb.innerHTML = '';
+  HOTBAR_BLOCKS.forEach((b, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'hotbar-slot' + (i === player.selectedBlock ? ' active' : '');
+    slot.innerHTML = `<span style="font-size:22px">${b.emoji}</span><span>${b.label}</span>`;
+    slot.onclick = () => { player.selectedBlock = i; updateHotbar(); };
+    hb.appendChild(slot);
+  });
+}
+function updateHotbar() {
+  document.querySelectorAll('.hotbar-slot').forEach((s, i) => {
+    s.classList.toggle('active', i === player.selectedBlock);
+  });
+}
+buildHotbar();
+
+// ─────────────────────────────────────────────
+//  STATS UI
+// ─────────────────────────────────────────────
+function updateStats() {
+  document.getElementById('health-val').textContent = `${player.health}/${player.maxHealth}`;
+  document.getElementById('food-val').textContent   = `${player.food}/${player.maxFood}`;
+}
+updateStats();
+
+// ─────────────────────────────────────────────
+//  TOAST
+// ─────────────────────────────────────────────
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+// ─────────────────────────────────────────────
+//  MAIN LOOP
+// ─────────────────────────────────────────────
+let lastTime = performance.now();
+let walkAnim = 0;
+
+function update(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  // ---- Player movement ----
+  const moveDir = new THREE.Vector3();
+  const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+  // Keyboard
+  if (keys['KeyW'] || keys['ArrowUp'])    moveDir.addScaledVector(fwd,   1);
+  if (keys['KeyS'] || keys['ArrowDown'])  moveDir.addScaledVector(fwd,  -1);
+  if (keys['KeyA'] || keys['ArrowLeft'])  moveDir.addScaledVector(right,-1);
+  if (keys['KeyD'] || keys['ArrowRight']) moveDir.addScaledVector(right,  1);
+
+  // Joystick
+  if (joystick.active || Math.abs(joystick.x) > 0.05 || Math.abs(joystick.y) > 0.05) {
+    moveDir.addScaledVector(right,  joystick.x);
+    moveDir.addScaledVector(fwd,   -joystick.y);
+  }
+
+  if (moveDir.lengthSq() > 0) {
+    moveDir.normalize();
+    player.vel.x = moveDir.x * MOVE_SPEED;
+    player.vel.z = moveDir.z * MOVE_SPEED;
+    walkAnim += dt * 8;
+  } else {
+    player.vel.x *= 0.75;
+    player.vel.z *= 0.75;
+  }
+
+  player.vel.y += GRAVITY * dt;
+  player.onGround = moveAndCollide(player.pos, player.vel, dt);
+  if (player.onGround) player.vel.y = Math.max(0, player.vel.y);
+
+  // Prevent falling through world bottom
+  if (player.pos.y < -5) {
+    player.pos.y = 30;
+    player.vel.set(0,0,0);
+  }
+
+  // ---- Animate player ----
+  const moving = Math.abs(player.vel.x) + Math.abs(player.vel.z) > 0.5;
+  pLegL.rotation.x =  moving ? Math.sin(walkAnim) * 0.5 : 0;
+  pLegR.rotation.x = moving ? -Math.sin(walkAnim) * 0.5 : 0;
+  pArmL.rotation.x = moving ? -Math.sin(walkAnim) * 0.4 : 0;
+  pArmR.rotation.x =  moving ? Math.sin(walkAnim) * 0.4 : 0;
+
+  playerGroup.position.copy(player.pos);
+  playerGroup.rotation.y = player.yaw + Math.PI;
+
+  // ---- Third-person camera ----
+  const camYawQ   = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), player.yaw);
+  const camPitchQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), player.pitch);
+  const camQ = camYawQ.multiply(camPitchQ);
+
+  const offset = CAM_OFFSET.clone().applyQuaternion(camQ);
+  const targetPos = player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)).add(offset);
+
+  // Smooth cam
+  camera.position.lerp(targetPos, 0.18);
+  camera.lookAt(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)));
+
+  // ---- Entities ----
+  updateEntities(dt);
+
+  // ---- Chunks ----
+  updateChunks();
+
+  // ---- Day/Night ----
+  updateDayNight(dt);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(update);
+}
+
+// ─────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────
+function init() {
+  // Pre-generate spawn area
+  for (let dx = -RENDER_DIST; dx <= RENDER_DIST; dx++) {
+    for (let dz = -RENDER_DIST; dz <= RENDER_DIST; dz++) {
+      generateChunk(dx, dz);
+    }
+  }
+
+  // Find surface Y at spawn
+  let spawnY = 30;
+  for (let y = CHUNK_HEIGHT - 1; y >= 0; y--) {
+    if (getBlock(8, y, 8) !== BLOCKS.AIR) { spawnY = y + 2; break; }
+  }
+  player.pos.set(8, spawnY, 8);
+
+  // Build initial meshes
+  for (let dx = -RENDER_DIST; dx <= RENDER_DIST; dx++) {
+    for (let dz = -RENDER_DIST; dz <= RENDER_DIST; dz++) {
+      buildChunkMesh(dx, dz);
+    }
+  }
+
+  // Spawn a few sheep nearby
+  for (let i = 0; i < 3; i++) {
+    const sx = 8 + (Math.random() - 0.5) * 12;
+    const sz = 8 + (Math.random() - 0.5) * 12;
+    let sy = 20;
+    for (let y = CHUNK_HEIGHT - 1; y >= 0; y--) {
+      if (getBlock(Math.floor(sx), y, Math.floor(sz)) !== BLOCKS.AIR) { sy = y + 1; break; }
+    }
+    spawnSheep(sx, sy, sz);
+  }
+
+  showToast('🌍 Welcome to CraftWorld! WASD/joystick to move');
+  requestAnimationFrame(update);
+}
+
+// Resize
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+init();
+</script>
+</body>
+</html>
